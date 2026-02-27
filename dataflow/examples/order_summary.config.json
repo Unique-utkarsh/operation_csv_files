@@ -1,0 +1,65 @@
+{
+  "_comment": "Order summary: dedupe → split customer name → pivot by carrier → export to SQLite DB",
+  "source": {
+    "file": "orders.csv",
+    "sheet": null
+  },
+  "pipeline": [
+    {
+      "type": "deduplicate",
+      "enabled": true,
+      "config": {
+        "columns": ["order_id"],
+        "keep": "first"
+      }
+    },
+    {
+      "type": "filter_rows",
+      "enabled": true,
+      "config": {
+        "column": "status",
+        "operator": "not_contains",
+        "value": "cancelled",
+        "logic": "and"
+      }
+    },
+    {
+      "type": "cast_types",
+      "enabled": true,
+      "config": {
+        "column": "price",
+        "target_type": "number"
+      }
+    },
+    {
+      "type": "compute_column",
+      "enabled": true,
+      "config": {
+        "new_column": "total",
+        "expression": "parseFloat(row['price']) * parseInt(row['quantity'])"
+      }
+    },
+    {
+      "type": "select_columns",
+      "enabled": true,
+      "config": {
+        "columns": ["order_id", "customer", "product", "quantity", "price", "total", "carrier", "status", "order_date"]
+      }
+    },
+    {
+      "type": "sort",
+      "enabled": true,
+      "config": {
+        "column": "order_date",
+        "direction": "desc",
+        "numeric": false
+      }
+    }
+  ],
+  "output": {
+    "type": "sqlite",
+    "filename": "orders_clean.sqlite",
+    "table_name": "orders",
+    "if_exists": "replace"
+  }
+}

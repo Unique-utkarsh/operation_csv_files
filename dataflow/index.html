@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DataFlow — Config-Driven ETL</title>
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/components.css">
+
+  <!-- CDN libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js" defer></script>
+
+  <!-- App scripts (order matters) -->
+  <script src="js/state.js"    defer></script>
+  <script src="js/pipeline.js" defer></script>
+  <script src="js/io.js"       defer></script>
+  <script src="js/ui.js"       defer></script>
+  <script src="js/app.js"      defer></script>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ══════════════════════════════════════════════════════
+       HEADER
+  ══════════════════════════════════════════════════════ -->
+  <header id="header">
+    <div class="header-brand">
+      <div class="brand-icon">⬡</div>
+      <div class="brand-text">
+        <span class="brand-name">DataFlow</span>
+        <span class="brand-tagline">Config-Driven ETL Engine</span>
+      </div>
+    </div>
+
+    <div class="header-toolbar">
+      <div class="header-file-info">
+        <div class="file-badge">
+          <span class="dot" id="file-badge-dot" style="display:none"></span>
+          <span id="file-badge-text">No file loaded</span>
+        </div>
+      </div>
+
+      <!-- Progress -->
+      <div style="width:120px">
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="header-status">
+        <span class="status-chip ready" id="status-chip">● Ready</span>
+      </div>
+
+      <button class="btn btn-ghost btn-sm" id="preview-btn" disabled onclick="App.runPipeline(true)" title="Preview without writing output">
+        👁 Preview
+      </button>
+      <button class="btn btn-teal" id="run-btn" disabled onclick="App.runPipeline(false)">
+        <span class="btn-text">▶ Run Pipeline</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ══════════════════════════════════════════════════════
+       SIDEBAR
+  ══════════════════════════════════════════════════════ -->
+  <aside id="sidebar">
+
+    <!-- Tab navigation -->
+    <nav class="sidebar-nav">
+      <button class="nav-tab active" data-tab="source">
+        <span class="tab-icon">📂</span>
+        SOURCE
+      </button>
+      <button class="nav-tab" data-tab="pipeline">
+        <span class="tab-icon">⚙️</span>
+        PIPELINE
+      </button>
+      <button class="nav-tab" data-tab="output">
+        <span class="tab-icon">📤</span>
+        OUTPUT
+      </button>
+      <button class="nav-tab" data-tab="config">
+        <span class="tab-icon">{ }</span>
+        CONFIG
+      </button>
+    </nav>
+
+    <div class="sidebar-panels">
+
+      <!-- ── SOURCE PANEL ──────────────────────────────────── -->
+      <div class="sidebar-panel active" data-panel="source">
+        <div style="overflow-y:auto;flex:1">
+
+          <!-- Drop zone -->
+          <div class="panel-section">
+            <div class="panel-section-title">Upload File</div>
+            <div class="dropzone" id="dropzone">
+              <input type="file" id="file-input" multiple accept=".csv,.xlsx,.xls">
+              <div class="dropzone-icon">📁</div>
+              <div class="dropzone-text">
+                Drop <strong>CSV</strong> or <strong>Excel</strong> files here<br>
+                or <strong>click to browse</strong>
+              </div>
+            </div>
+            <div id="file-list"></div>
+          </div>
+
+          <!-- Sheet selector -->
+          <div class="panel-section">
+            <div class="panel-section-title">Sheet / Table</div>
+            <div class="form-group">
+              <label class="form-label">Active Sheet (Excel only)</label>
+              <select class="form-control" id="sheet-select">
+                <option value="">— load a file first —</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-top:10px">
+              <label class="form-label">Row limit for preview</label>
+              <input class="form-control" type="number" id="preview-limit" value="500" min="50" max="100000" step="50">
+              <div class="form-hint">Large files will be trimmed to this limit for display.</div>
+            </div>
+          </div>
+
+          <!-- Sample datasets -->
+          <div class="panel-section" style="border:none">
+            <div class="panel-section-title">Sample Datasets</div>
+            <div id="sample-cards" style="display:flex;flex-direction:column;gap:5px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── PIPELINE PANEL ─────────────────────────────────── -->
+      <div class="sidebar-panel" data-panel="pipeline">
+        <div style="padding:10px 10px 6px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0">
+          <span class="label-caps" style="flex:1">Operations</span>
+          <span id="op-count" class="badge badge-neutral">0 ops</span>
+        </div>
+
+        <!-- Op list -->
+        <div id="op-list" style="overflow-y:auto;flex:1;padding-bottom:4px"></div>
+
+        <!-- Add operation grid -->
+        <div style="border-top:1.5px solid var(--border);flex-shrink:0">
+          <div style="padding:8px 10px 4px">
+            <span class="label-caps">Add Operation</span>
+          </div>
+          <div class="add-ops-grid">
+            <button class="add-op-btn" onclick="App.addOp('filter_rows')">
+              <span class="op-btn-icon">🔍</span> Filter Rows
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('select_columns')">
+              <span class="op-btn-icon">📋</span> Select Cols
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('rename_columns')">
+              <span class="op-btn-icon">✏️</span> Rename
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('compute_column')">
+              <span class="op-btn-icon">➕</span> Compute
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('sort')">
+              <span class="op-btn-icon">↕️</span> Sort
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('deduplicate')">
+              <span class="op-btn-icon">🔗</span> Dedupe
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('aggregate')">
+              <span class="op-btn-icon">📊</span> Aggregate
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('fill_nulls')">
+              <span class="op-btn-icon">🔧</span> Fill Nulls
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('cast_types')">
+              <span class="op-btn-icon">🔤</span> Cast Types
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('string_ops')">
+              <span class="op-btn-icon">Aa</span> String Ops
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('split_column')">
+              <span class="op-btn-icon">✂️</span> Split Col
+            </button>
+            <button class="add-op-btn" onclick="App.addOp('pivot')">
+              <span class="op-btn-icon">⊞</span> Pivot
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── OUTPUT PANEL ───────────────────────────────────── -->
+      <div class="sidebar-panel" data-panel="output">
+        <div class="output-tabs">
+          <div class="output-tab active" data-type="csv"    onclick="App.setOutputType('csv')">CSV</div>
+          <div class="output-tab"        data-type="xlsx"   onclick="App.setOutputType('xlsx')">XLSX</div>
+          <div class="output-tab"        data-type="sqlite" onclick="App.setOutputType('sqlite')">SQLite</div>
+          <div class="output-tab"        data-type="json"   onclick="App.setOutputType('json')">JSON</div>
+        </div>
+        <div id="output-config-body" style="padding:12px 14px;overflow-y:auto;flex:1">
+          <!-- Rendered by UI.renderOutputConfig -->
+        </div>
+      </div>
+
+      <!-- ── CONFIG PANEL ───────────────────────────────────── -->
+      <div class="sidebar-panel" data-panel="config">
+        <div style="padding:10px 12px;border-bottom:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-shrink:0">
+          <span class="label-caps" style="flex:1">pipeline.config.json</span>
+          <button class="btn btn-ghost btn-xs" onclick="App.exportConfig()" title="Export config as JSON">⬇ Export</button>
+          <button class="btn btn-ghost btn-xs" onclick="App.importConfig()" title="Import config from JSON">⬆ Import</button>
+        </div>
+        <div class="json-viewer" id="config-json-view"></div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- ══════════════════════════════════════════════════════
+       MAIN CONTENT
+  ══════════════════════════════════════════════════════ -->
+  <main id="main">
+
+    <!-- ── TOP PANE: Input data ───────────────────────────── -->
+    <div class="pane" id="top-pane" style="height:52%;flex:none">
+      <div class="pane-bar">
+        <span class="pane-title">INPUT DATA</span>
+        <span class="pane-meta" id="input-meta"></span>
+        <div class="pane-actions">
+          <button class="btn btn-ghost btn-xs" onclick="App.copyTable('input')" title="Copy as TSV">📋 Copy</button>
+        </div>
+      </div>
+      <div id="input-table" style="flex:1;overflow:auto;display:flex;flex-direction:column">
+        <!-- Rendered by UI.renderTable -->
+      </div>
+    </div>
+
+    <!-- ── RESIZER ────────────────────────────────────────── -->
+    <div class="h-resizer" id="h-resizer" title="Drag to resize"></div>
+
+    <!-- ── BOTTOM PANE: Output data + log ────────────────── -->
+    <div class="pane" style="flex:1;min-height:0">
+      <div class="pane-bar">
+        <span class="pane-title">OUTPUT</span>
+        <span class="pane-meta" id="output-meta"></span>
+        <div class="pane-actions">
+          <div class="view-toggle">
+            <button class="view-btn" id="btn-view-table" onclick="App.switchOutputView('table')">Table</button>
+            <button class="view-btn active" id="btn-view-log" onclick="App.switchOutputView('log')">Log</button>
+          </div>
+          <button class="btn btn-ghost btn-xs" onclick="App.copyTable('output')" title="Copy as TSV">📋 Copy</button>
+          <button class="btn btn-teal btn-sm" id="download-btn" disabled onclick="App.downloadOutput()">
+            ⬇ Download
+          </button>
+        </div>
+      </div>
+
+      <!-- Output table view -->
+      <div id="output-table" style="flex:1;overflow:auto;flex-direction:column;display:none">
+        <!-- Rendered by UI.renderTable -->
+      </div>
+
+      <!-- Log view -->
+      <div class="log-panel" id="log-panel" style="display:flex;flex-direction:column">
+        <!-- Rendered by UI.log -->
+      </div>
+    </div>
+
+  </main>
+
+</div><!-- /#app -->
+
+
+<!-- ══════════════════════════════════════════════════════
+     MODAL
+══════════════════════════════════════════════════════ -->
+<div class="modal-backdrop" id="modal-backdrop">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <div class="modal-icon" id="modal-icon">⚙️</div>
+      <span class="modal-title" id="modal-title">Configure Operation</span>
+      <button class="modal-close" onclick="window.DataFlow.UI.closeModal()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body">
+      <!-- Rendered dynamically -->
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="window.DataFlow.UI.closeModal()">Cancel</button>
+      <button class="btn btn-teal" onclick="window.DataFlow.UI.saveModal()">
+        ✓ Apply Changes
+      </button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     TOAST CONTAINER
+══════════════════════════════════════════════════════ -->
+<div id="toast-container" aria-live="polite"></div>
+
+
+<!-- Inline: keep op-count badge in sync -->
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    window.DataFlow.EventBus.on('pipeline:change', (ops) => {
+      const badge = document.getElementById('op-count');
+      const active = ops.filter(o => o.enabled).length;
+      if (badge) badge.textContent = `${active}/${ops.length} active`;
+    });
+  });
+</script>
+
+</body>
+</html>

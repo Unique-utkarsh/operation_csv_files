@@ -1,0 +1,74 @@
+{
+  "_comment": "Employee report: active employees → normalize strings → department salary summary → export to Excel",
+  "source": {
+    "file": "employees.csv",
+    "sheet": null
+  },
+  "pipeline": [
+    {
+      "type": "filter_rows",
+      "enabled": true,
+      "config": {
+        "column": "active",
+        "operator": "==",
+        "value": "true",
+        "logic": "and"
+      }
+    },
+    {
+      "type": "string_ops",
+      "enabled": true,
+      "config": {
+        "column": "department",
+        "operation": "trim",
+        "pattern": "",
+        "replacement": ""
+      }
+    },
+    {
+      "type": "cast_types",
+      "enabled": true,
+      "config": {
+        "column": "salary",
+        "target_type": "number"
+      }
+    },
+    {
+      "type": "fill_nulls",
+      "enabled": true,
+      "config": {
+        "column": "performance",
+        "strategy": "value",
+        "value": "N/A"
+      }
+    },
+    {
+      "type": "aggregate",
+      "enabled": true,
+      "config": {
+        "group_by": ["department"],
+        "aggregations": [
+          { "column": "emp_id",  "func": "count", "alias": "headcount"     },
+          { "column": "salary",  "func": "mean",  "alias": "avg_salary"    },
+          { "column": "salary",  "func": "min",   "alias": "min_salary"    },
+          { "column": "salary",  "func": "max",   "alias": "max_salary"    },
+          { "column": "salary",  "func": "sum",   "alias": "total_payroll" }
+        ]
+      }
+    },
+    {
+      "type": "sort",
+      "enabled": true,
+      "config": {
+        "column": "total_payroll",
+        "direction": "desc",
+        "numeric": true
+      }
+    }
+  ],
+  "output": {
+    "type": "xlsx",
+    "filename": "department_salary_report.xlsx",
+    "sheet_name": "Salary Summary"
+  }
+}

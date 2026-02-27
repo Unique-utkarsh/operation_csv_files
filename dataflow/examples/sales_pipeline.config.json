@@ -1,0 +1,72 @@
+{
+  "_comment": "Sales pipeline: filter completed orders → regional revenue summary → sorted descending",
+  "source": {
+    "file": "sales_data.csv",
+    "sheet": null
+  },
+  "pipeline": [
+    {
+      "type": "filter_rows",
+      "enabled": true,
+      "config": {
+        "column": "status",
+        "operator": "==",
+        "value": "completed",
+        "logic": "and"
+      }
+    },
+    {
+      "type": "cast_types",
+      "enabled": true,
+      "config": {
+        "column": "revenue",
+        "target_type": "number"
+      }
+    },
+    {
+      "type": "cast_types",
+      "enabled": true,
+      "config": {
+        "column": "units",
+        "target_type": "integer"
+      }
+    },
+    {
+      "type": "aggregate",
+      "enabled": true,
+      "config": {
+        "group_by": ["region", "category"],
+        "aggregations": [
+          { "column": "revenue", "func": "sum",   "alias": "total_revenue" },
+          { "column": "units",   "func": "sum",   "alias": "total_units"   },
+          { "column": "revenue", "func": "mean",  "alias": "avg_order_value" },
+          { "column": "revenue", "func": "count", "alias": "order_count"   }
+        ]
+      }
+    },
+    {
+      "type": "compute_column",
+      "enabled": true,
+      "config": {
+        "new_column": "revenue_share_pct",
+        "expression": "parseFloat(row['total_revenue']).toFixed(2)"
+      }
+    },
+    {
+      "type": "sort",
+      "enabled": true,
+      "config": {
+        "column": "total_revenue",
+        "direction": "desc",
+        "numeric": true
+      }
+    }
+  ],
+  "output": {
+    "type": "csv",
+    "filename": "regional_revenue_summary.csv",
+    "delimiter": ",",
+    "quote": "\"",
+    "include_header": true
+  }
+}
